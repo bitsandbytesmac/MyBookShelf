@@ -169,6 +169,46 @@ test.describe("Formatted notes and summaries", () => {
         expect((await page.request.put("/api/highlight-colours", { data: { colours: Array(7).fill("#ffffff") } })).status()).toBe(400);
     });
 
+    test("No highlight brings the text back to its normal colour, even after a dark highlight", async ({ page, api }) => {
+        const book = await api.createBook({ title: "Unhighlight", status: "Reading", totalPages: 100, currentPage: 10 });
+        await page.goto(`/index.html?v=${Date.now()}#/book/${book.id}`);
+        await page.locator(".session-log").click();
+        const log = dialog(page, "Log your reading");
+        const note = log.getByLabel("Notes");
+        await note.fill("one two three");
+        const normal = await note.evaluate((el) => getComputedStyle(el).color);
+        const colourOf = (word: string) => note.evaluate((el, w) => {
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent!.includes(w)) return getComputedStyle(n.parentElement!).color;
+            return "";
+        }, word);
+
+        await select(note, "one two three"); // a dark highlight makes the text white
+        await log.getByRole("button", { name: "Highlight", exact: true }).click();
+        await log.getByRole("button", { name: "Custom colour" }).click();
+        await log.getByLabel("Pick a colour").fill("#1f3a93");
+        await log.getByRole("button", { name: "OK" }).click();
+        expect(await colourOf("two")).toBe("rgb(255, 255, 255)");
+
+        await select(note, "two");          // part of it
+        await log.getByRole("button", { name: "Highlight", exact: true }).click();
+        await log.getByRole("button", { name: "No highlight" }).click();
+        expect(await colourOf("two")).toBe(normal);
+        expect(await colourOf("one")).toBe("rgb(255, 255, 255)"); // still highlighted
+
+        await note.evaluate((el) => {        // all of it (now split over several pieces)
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            (el as HTMLElement).focus();
+            getSelection()!.removeAllRanges();
+            getSelection()!.addRange(range);
+        });
+        await log.getByRole("button", { name: "Highlight", exact: true }).click();
+        await log.getByRole("button", { name: "No highlight" }).click();
+        for (const w of ["one", "two", "three"]) expect(await colourOf(w)).toBe(normal);
+        await expect(note.locator("[style], font")).toHaveCount(0);
+    });
+
     test("pasted text arrives as plain text, and the server never takes markup or bad colours", async ({ page, api }) => {
         const book = await api.createBook({ title: "Paste Test", status: "Reading", totalPages: 100, currentPage: 10 });
         const put = (extra: object) => page.request.put(`/api/books/${book.id}`, {

@@ -133,11 +133,19 @@ function read(root: HTMLElement, allowItalic: boolean): RichValue {
 }
 
 // Highlighted text keeps a readable text colour, whatever the highlight.
+// Text colour is only ever set for a highlight, so once a highlight is removed ("No highlight" leaves
+// the old colour behind, sometimes as <font color>), the colour goes too and the text is normal again.
 function recolour(root: HTMLElement) {
-    root.querySelectorAll<HTMLElement>("[style]").forEach((el) => {
+    root.querySelectorAll<HTMLElement>("*").forEach((el) => {
+        el.removeAttribute("color");
         const hl = el.style.backgroundColor ? toHex(el.style.backgroundColor) : null;
-        if (hl) el.style.color = textOn(hl);
-        else if (el.style.backgroundColor) { el.style.removeProperty("background-color"); el.style.removeProperty("color"); }
+        if (hl) {
+            el.style.color = textOn(hl);
+        } else {
+            el.style.removeProperty("background-color");
+            el.style.removeProperty("color");
+        }
+        if (el.getAttribute("style") === "") el.removeAttribute("style");
     });
 }
 
