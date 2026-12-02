@@ -2,11 +2,13 @@
 // State is replaced, never mutated, so React sees every change: each mutation builds a new
 // object for what changed and keeps the rest, and components re-render only for the slices they read.
 import { api } from "../api";
-import type { Activity, Book, Challenge, ChallengeItem, CustomGoal, Goals, HiddenTags, NewBook, Session, Statistics } from "../api/types";
+import type { Activity, Book, Challenge, RichRun, ChallengeItem, CustomGoal, Goals, HiddenTags, NewBook, Session, Statistics } from "../api/types";
 import type { TagKind } from "../domain/constants";
 import { applyReadingRules } from "../domain/readingRules";
 import { findSeries, nameKey } from "../domain/shelf";
 import { NEXT_UP_MAX } from "../domain/constants";
+
+export const HIGHLIGHT_COUNT = 6;
 
 export type AppState = {
     books: Book[];
@@ -18,6 +20,7 @@ export type AppState = {
     challenges: Challenge[];
     nextUp: string[];          // book ids picked for "Next Up" (max 3)
     hiddenTags: HiddenTags;    // categories the reader deleted from her lists of choices
+    highlightColours: string[] | null; // her row of highlight colours, most recent first (null: the presets)
     loaded: boolean;
     loadError: string | null;
 };
@@ -32,6 +35,7 @@ let state: AppState = {
     challenges: [],
     nextUp: [],
     hiddenTags: { genres: [], subgenres: [], tropes: [], contentWarnings: [] },
+    highlightColours: null,
     loaded: false,
     loadError: null
 };
@@ -59,13 +63,14 @@ export const getChallenge = (id: string | number) => state.challenges.find((c) =
 
 export async function loadAll() {
     try {
-        const [books, goals, customGoals, challenges, nextUp, hiddenTags, activity] = await Promise.all([
+        const [books, goals, customGoals, challenges, nextUp, hiddenTags, highlightColours, activity] = await Promise.all([
             api.getBooks(),
             api.getGoals().catch(() => null),
             api.getCustomGoals().catch(() => []),
             api.getChallenges().catch(() => []),
             api.getNextUp().catch(() => []),
             api.getHiddenTags().catch(() => null),
+            api.getHighlightColours().catch(() => undefined),
             fetchActivity()
         ]);
         // The nav's "Add book" works before this finishes; on a slow connection a book can be saved while
@@ -78,6 +83,8 @@ export async function loadAll() {
             challenges,
             nextUp,
             hiddenTags: hiddenTags || state.hiddenTags,
+            // A colour used while this was loading wins over the loaded row.
+            ...(highlightColours !== undefined && !highlightTouched ? { highlightColours } : {}),
             ...(activity || {}),
             loaded: true,
             loadError: null
@@ -110,8 +117,8 @@ export async function refreshActivity() {
 
 // Both refresh the journal, so the book page, the dashboard's recent entries, the streak and the
 // Reading Recap (its cache follows activityVersion) all show the change.
-export async function editEntryNote(entryId: string, note: string) {
-    await api.updateEntryNote(entryId, note);
+export async function editEntryNote(entryId: string, note: string, noteRich: RichRun[] | null = null) {
+    await api.updateEntryNote(entryId, note, noteRich);
     await refreshActivity();
 }
 
@@ -242,6 +249,20 @@ export async function assignSpots(challengeId: string, assignments: Record<numbe
         return bookId ? { ...rest, bookId, assignedAt: now } : { ...rest, bookId: null, done: false };
     });
     return updateChallenge(challengeId, { items });
+}
+
+// ---------- Highlight colours ----------
+
+// Using a colour (a swatch, or a custom colour confirmed with OK) puts it first in the row; the others
+// move one place to the right and the oldest drops off. Shown at once, saved to the account in order.
+let highlightTouched = false;
+let highlightSaving: Promise<unknown> = Promise.resolve();
+export function pickHighlightColour(colour: string, current: string[]) {
+    const next = [colour, ...current.filter((c) => c !== colour)].slice(0, HIGHLIGHT_COUNT);
+    if (next.join() === current.join()) return;
+    highlightTouched = true;
+    setState({ highlightColours: next });
+    highlightSaving = highlightSaving.then(() => api.updateHighlightColours(next)).catch((error) => console.error(error));
 }
 
 // ---------- Deleted categories ----------

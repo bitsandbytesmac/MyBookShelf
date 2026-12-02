@@ -11,6 +11,7 @@ import themeRoutes from "./src/routes/themeRoutes.js";
 import challengeRoutes from "./src/routes/challengeRoutes.js";
 import nextUpRoutes from "./src/routes/nextUpRoutes.js";
 import tagRoutes from "./src/routes/tagRoutes.js";
+import highlightRoutes from "./src/routes/highlightRoutes.js";
 import { sameOriginOnly } from "./src/utils/session.js";
 
 dotenv.config();
@@ -92,6 +93,7 @@ app.use("/api/theme", themeRoutes);
 app.use("/api/challenges", challengeRoutes);
 app.use("/api/next-up", nextUpRoutes);
 app.use("/api/tags", tagRoutes);
+app.use("/api/highlight-colours", highlightRoutes);
 
 // Start server locally
 if (process.env.NODE_ENV !== "production") {

@@ -3,11 +3,12 @@
 // Same behaviour and markup as public/js/logReading.js.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
-import type { Book } from "../../api/types";
+import type { Book, RichRun } from "../../api/types";
 import { Cover, ProgressBar, StatusBadge } from "../../components/BookBits";
 import { fmt } from "../../components/format";
 import { Icon } from "../../components/Icon";
 import { Modal, openDialog } from "../../components/Modal";
+import { RichTextEditor } from "../../components/RichText";
 import { toast } from "../../components/Toast";
 import { today } from "../../domain/dates";
 import { percent } from "../../domain/readingRules";
@@ -77,13 +78,16 @@ function PickDialog({ onClose }: { onClose: () => void }) {
     );
 }
 
+const NOTE_MAX = 20000;
+
 function LogForm({ book, initialChapter, onClose }: { book: Book; initialChapter: number | null; onClose: () => void }) {
     const total = book.totalPages || 0;
     const [page, setPage] = useState(String(book.currentPage || 0));
-    const [note, setNote] = useState("");
+    // The note with its formatting (bold, underline, highlights; notes are shown in italics anyway).
+    const [note, setNote] = useState<{ plain: string; runs: RichRun[] | null }>({ plain: "", runs: null });
     const [date, setDate] = useState(today);
     const [chapter, setChapter] = useState<number | null>(initialChapter && book.chapterCount && initialChapter <= book.chapterCount ? initialChapter : null);
-    const noteRef = useRef<HTMLTextAreaElement>(null);
+    const noteRef = useRef<HTMLDivElement | null>(null);
     // Chapters that already have notes get a dot in the picker.
     const [noted, setNoted] = useState<Set<number>>(new Set());
     useEffect(() => {
@@ -107,15 +111,16 @@ function LogForm({ book, initialChapter, onClose }: { book: Book; initialChapter
         <Modal title="Log your reading" submitLabel="Save to journal" busyLabel="Saving…" initialFocus={noteRef} onClose={onClose}
             onSubmit={async ({ setError }) => {
                 const value = Number(page);
-                const text = note.trim();
+                const text = note.plain.trim();
                 if (!Number.isInteger(value) || value < 0) return setError("The page must be a whole number."), false;
                 if (total && value > total) return setError(`This book has ${fmt.num(total)} pages.`), false;
+                if (text.length > NOTE_MAX) return setError(`The note is too long (max ${NOTE_MAX} characters).`), false;
                 if (!date) return setError("Pick the date you read."), false;
                 if (date > today()) return setError("The date can't be in the future."), false;
                 if (chapter && !text) return setError(`Write your note on Chapter ${chapter}, or tap the chapter again to unpick it.`), false;
                 if (value === book.currentPage && !text) return setError("Move your page on or write a note to save an entry."), false;
 
-                const saved = await updateBook(book.id, { currentPage: value }, { session: { date, note: text, chapter } });
+                const saved = await updateBook(book.id, { currentPage: value }, { session: { date, note: text, noteRich: text ? note.runs : null, chapter } });
                 toast(saved.status === "Read" && book.status !== "Read" ? "Finished! Time to write your review 🎉"
                     : chapter ? `Saved to Chapter ${chapter}` : "Saved to your journal");
             }}>
@@ -139,9 +144,9 @@ function LogForm({ book, initialChapter, onClose }: { book: Book; initialChapter
                     : null}
                 <div className="log-cols">
                     <div className="field">
-                        <label htmlFor="logNote">{chapter ? `Notes on Chapter ${chapter}` : "Notes"}</label>
-                        <textarea ref={noteRef} className="textarea" id="logNote" rows={5} maxLength={20000} placeholder="Thoughts, feelings, favourite moments, theories…"
-                            value={note} onChange={(e) => setNote(e.target.value)} />
+                        <label id="logNoteLabel" onClick={() => noteRef.current?.focus()}>{chapter ? `Notes on Chapter ${chapter}` : "Notes"}</label>
+                        <RichTextEditor id="logNote" labelledBy="logNoteLabel" editorRef={noteRef} className="rte-note" allowItalic={false}
+                            placeholder="Thoughts, feelings, favourite moments, theories…" runs={null} text="" onChange={setNote} />
                     </div>
                     <div className="field log-progress">
                         <span className="label">Current progress</span>

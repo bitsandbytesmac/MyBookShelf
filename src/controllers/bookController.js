@@ -1,6 +1,7 @@
 import pool from "../config/db.js";
 import { readerToday } from "../utils/dates.js";
 import { deleteUnusedCovers } from "../services/coverStorage.js";
+import { parseRichText } from "../utils/richText.js";
 
 export const BOOK_STATUSES = ["To Be Read", "Reading", "Read", "DNF", "Paused"];
 export const BOOK_FORMATS = ["Paperback", "Hardbound", "E-book", "Audiobook"];
@@ -174,6 +175,13 @@ function parseBook(body = {}) {
     values.journaled = Boolean(body.journaled);
     values.is_physical = Boolean(body.isPhysical);              // shown in Physical Books
     values.is_reread = Boolean(body.isReread);
+
+    // A formatted summary (bold, italic, underline, highlights) comes as runs; its plain text becomes
+    // the summary column (matching and previews read that). Without runs the summary is plain text.
+    const summaryRich = parseRichText(body.summaryRich, { maxLength: LIMITS.summary, label: "Summary" });
+    if (summaryRich.error) return { error: summaryRich.error };
+    if (summaryRich.plain !== null) values.summary = summaryRich.plain || null;
+    values.summary_rich = summaryRich.runs ? JSON.stringify(summaryRich.runs) : null;
     values.age_category = values.age_demos[0] || null;          // legacy single-value column
     values.genre = values.genres[0] || "";                     // legacy single-genre column
     values.completed_at = values.date_finished;                 // legacy completion column
@@ -182,7 +190,7 @@ function parseBook(body = {}) {
 }
 
 const COLUMNS = [
-    "title", "author", "summary", "cover_url", "series", "series_number", "series_total", "genres", "subgenres",
+    "title", "author", "summary", "summary_rich", "cover_url", "series", "series_number", "series_total", "genres", "subgenres",
     "format", "ownership", "age_category", "age_demos", "tropes", "content_warnings", "setting", "goodreads_url", "published_year", "status",
     "total_pages", "current_page", "rating", "spice", "quotes", "review", "personal_notes",
     "chapter_count", "date_started", "date_finished", "is_favorite", "reviewed", "journaled", "is_physical", "is_reread", "genre", "completed_at"
@@ -261,10 +269,17 @@ function parseSession(body = {}) {
     if (date.value && date.value > latest) return { error: "The reading date can't be in the future." };
     const note = optionalText(body.sessionNote, LIMITS.longText, "Note");
     if (note.error) return { error: note.error };
+    // A formatted note (bold, underline, highlights; notes are shown in italics anyway) comes as runs.
+    const noteRich = parseRichText(body.sessionNoteRich, { maxLength: LIMITS.longText, label: "Note", allowItalic: false });
+    if (noteRich.error) return { error: noteRich.error };
+    if (noteRich.plain !== null) note.value = noteRich.plain || null;
     const chapter = chapterNumber(body.sessionChapter, "Chapter");
     if (chapter.error) return { error: chapter.error };
     // The reader's own date, used when no session date was picked (see utils/dates.js).
-    return { date: date.value, note: note.value, chapter: chapter.value, today: readerToday(body.localDate) };
+    return {
+        date: date.value, note: note.value, chapter: chapter.value, today: readerToday(body.localDate),
+        noteRich: noteRich.runs ? JSON.stringify(noteRich.runs) : null
+    };
 }
 
 // PUT - replace a book's details (the client always sends the full book)
@@ -324,12 +339,13 @@ export async function updateBook(req, res) {
         const finishedBefore = previousStatus === "To Be Read" && values.status === "Read" && !session.date && !session.note;
         if ((values.current_page > previousPage && !finishedBefore) || session.note) {
             await client.query(
-                `INSERT INTO reading_activities (user_id, book_id, book_title, previous_page, current_page, pages_read, session_date, note, chapter)
-                 VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::date, $9::date, CURRENT_DATE), $8, $10)`,
+                `INSERT INTO reading_activities (user_id, book_id, book_title, previous_page, current_page, pages_read, session_date, note, chapter, note_rich)
+                 VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::date, $9::date, CURRENT_DATE), $8, $10, $11)`,
                 [req.user.id, req.params.id, values.title, previousPage, values.current_page,
                     Math.max(0, values.current_page - previousPage), session.date, session.note, session.today,
                     // A chapter only goes with a note (it says what the note is about).
-                    session.note ? session.chapter : null]
+                    session.note ? session.chapter : null,
+                    session.note ? session.noteRich : null]
             );
         }
 

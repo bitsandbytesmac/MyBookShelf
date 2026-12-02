@@ -953,6 +953,46 @@ a.recap-title:hover { color: var(--rose-deep); }
 .session-note.is-open { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
 .session-actions { display: flex; gap: 16px; }
 
+/* ---------- Formatted text (components/RichText.tsx) ---------- */
+/* Editor: a toolbar (Bold, Italic, Underline, Highlight) over an editable box styled like a textarea. */
+.rte { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rte-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.rte-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 32px; height: 30px; padding: 0 8px;
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--field-bg); color: var(--text);
+    font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.rte-btn:hover { border-color: var(--rose-deep); }
+.rte-btn[aria-pressed="true"], .rte-btn[aria-expanded="true"] { background: var(--blush); border-color: var(--rose); color: var(--rose-deep); }
+.rte-btn b, .rte-btn i, .rte-btn u { font-size: 15px; }
+.rte-hl-icon { padding: 0 3px; border-radius: 3px; background: #fff1a6; color: #2b2020; font-weight: 800; }
+.rte-sep { width: 1px; height: 20px; margin: 0 2px; background: var(--border); }
+.rte-palette {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; padding: 8px;
+    border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+}
+.rte-swatch {
+    position: relative; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; overflow: hidden;
+    border: 1px solid var(--border-strong); padding: 0;
+}
+.rte-swatch:hover { transform: scale(1.08); }
+.rte-any { background: conic-gradient(#ff8a8a, #ffd36e, #a5e27a, #79cfff, #b59cff, #ff8ad1, #ff8a8a); }
+.rte-any[aria-expanded="true"] { outline: 2px solid var(--rose); outline-offset: 2px; }
+/* Custom colour: the browser's picker (a swatch that opens it), a sample, OK and Cancel. */
+.rte-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; padding-top: 8px; border-top: 1px dashed var(--border); }
+.rte-custom-input { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--field-bg); cursor: pointer; }
+.rte-custom-sample { padding: 2px 8px; border-radius: 4px; font-size: 13px; font-weight: 700; }
+.rte-clear { margin-left: auto; padding: 4px 6px; border: 0; background: none; color: var(--rose-deep); font-size: 13px; font-weight: 700; cursor: pointer; }
+.rte-box { min-height: 120px; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; resize: none; overflow-y: auto; max-height: 50vh; }
+.rte-box:focus { outline: none; border-color: var(--rose); box-shadow: 0 0 0 4px var(--blush); }
+.rte-box.is-empty::before { content: attr(data-placeholder); color: var(--placeholder); pointer-events: none; }
+.rte-note .rte-box { font-style: italic; }           /* notes are shown in italics */
+.log-cols .rte-box { min-height: 190px; }
+.rte-summary .rte-box { min-height: 140px; }
+/* Display: highlights get their own text colour (set inline) so any colour stays readable. */
+.rt-mark { padding: 0 2px; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.picker-search { gap: 4px; }
+
 /* ---------- Chapters ---------- */
 /* Log your reading: a numbered button per chapter; a dot marks chapters that already have notes. */
 .label-hint { font-weight: 600; color: var(--muted); }
@@ -1768,7 +1808,7 @@ dialog[open] { display: flex; flex-direction: column; animation: pop 0.16s ease;
     .dash-stat-value { font-size: 40px; }
     .entries { grid-template-columns: minmax(0, 1fr); }
     .log-cols { grid-template-columns: minmax(0, 1fr); }
-    .log-cols .textarea { min-height: 120px; }
+    .log-cols .textarea, .log-cols .rte-box { min-height: 120px; }
     .goal-row { grid-template-columns: minmax(0, 1fr); }
     .months { gap: 3px; }
     .month-val { font-size: 10px; }

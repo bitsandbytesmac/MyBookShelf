@@ -46,7 +46,7 @@ test.describe("Journal notes on the book page", () => {
         const edit = dialog(page, "Edit note");
         const text = edit.getByLabel("Note");
         await expect(text).toBeFocused();
-        await expect(text).toHaveValue("Just a quick thought.");
+        await expect(text).toHaveText("Just a quick thought.");
         await text.fill("   ");
         await edit.getByRole("button", { name: "Save note" }).click();
         await expect(edit.locator(".form-error")).toHaveText("Write a note, or use Delete to remove it.");

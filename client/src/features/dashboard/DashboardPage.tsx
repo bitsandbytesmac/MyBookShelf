@@ -21,6 +21,7 @@ import { openCustomize } from "../theme/CustomizeDialog";
 import { openLogReading } from "../journal/LogReading";
 import { openGoalDialog } from "./GoalDialog";
 import type { CustomGoal } from "../../api/types";
+import { RichText } from "../../components/RichText";
 
 const bookHref = (id: string) => `#/book/${id}`;
 
@@ -384,6 +385,9 @@ function NextUpCard() {
     );
 }
 
+// Lower case without accents, for searching ("Émile" matches "emile").
+const fold = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
 function openNextUpPicker(currentIds: string[]) {
     openDialog((done) => <NextUpPicker currentIds={currentIds} onClose={done} />);
 }
@@ -391,6 +395,16 @@ function openNextUpPicker(currentIds: string[]) {
 function NextUpPicker({ currentIds, onClose }: { currentIds: string[]; onClose: () => void }) {
     const [choices] = useState(() => getState().books.filter((b) => b.status === "To Be Read" && !currentIds.includes(b.id))
         .sort((a, b) => a.title.localeCompare(b.title)));
+    // A long TBR gets a search box: title, author or series, ignoring case and accents.
+    const [query, setQuery] = useState("");
+    const shown = useMemo(() => {
+        const words = fold(query).split(/\s+/).filter(Boolean);
+        if (!words.length) return choices;
+        return choices.filter((b) => {
+            const hay = fold(`${b.title} ${b.author} ${b.series}`);
+            return words.every((w) => hay.includes(w));
+        });
+    }, [choices, query]);
     const closeRef = useRef<(() => void) | null>(null);
     const then = useRef<(() => void) | null>(null);
     // Close first, then act (as the vanilla dialog does).
@@ -408,8 +422,17 @@ function NextUpPicker({ currentIds, onClose }: { currentIds: string[]; onClose: 
             footer={<button type="button" className="link-btn left" onClick={() => closeThen(() => openAddBook())}>Add a new book to your TBR</button>}>
             {choices.length
                 ? (
-                    <div className="picker-list">
-                        {choices.map((b) => (
+                    <div className="stack">
+                        <div className="field picker-search">
+                            <label htmlFor="nextUpSearch" className="sr-only">Search your TBR</label>
+                            <input className="input" id="nextUpSearch" type="search" placeholder="Search your TBR by title or author" autoComplete="off"
+                                value={query} onChange={(e) => setQuery(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+                            <p className="hint" aria-live="polite">{query.trim() ? `${fmt.plural(shown.length, "book")} found` : `${fmt.plural(choices.length, "book")} in your TBR`}</p>
+                        </div>
+                        {shown.length
+                            ? <div className="picker-list">
+                        {shown.map((b) => (
                             <button key={b.id} type="button" className="picker-row"
                                 onClick={() => closeThen(() => attempt(() => saveNextUp([...currentIds, b.id]), `"${b.title}" is up next`))}>
                                 <Cover book={b} size="xs" />
@@ -417,6 +440,8 @@ function NextUpPicker({ currentIds, onClose }: { currentIds: string[]; onClose: 
                                 <Icon name="plus" />
                             </button>
                         ))}
+                            </div>
+                            : <p className="empty-sm">No book in your TBR matches "{query.trim()}".</p>}
                     </div>
                 )
                 : <p className="empty-sm">Every To Be Read book is already in Next Up, or your TBR is empty.</p>}
@@ -446,7 +471,7 @@ function RecentEntriesCard() {
                                     <strong className="entry-date">{dayLabel(a.session_date || a.created_at)}</strong>
                                     <span className="entry-pages">{a.pages_read > 0 ? `+${fmt.plural(a.pages_read, "page")} read` : a.chapter ? `Chapter ${a.chapter} note` : "Journal note"}</span>
                                     <span className="entry-book">{shown.title}</span>
-                                    {a.note ? <span className="entry-note">{a.note}</span> : null}
+                                    {a.note ? <span className="entry-note"><RichText runs={a.note_rich} text={a.note} /></span> : null}
                                 </span>
                             </>;
                             return <li key={a.id}>{book ? <a className="entry" href={bookHref(book.id)}>{body}</a> : <div className="entry">{body}</div>}</li>;

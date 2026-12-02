@@ -15,6 +15,7 @@ export type BookInput = {
     currentPage?: number;
     format?: string;
     isPhysical?: boolean;
+    summary?: string;
     dateStarted?: string;
     dateFinished?: string;
 };

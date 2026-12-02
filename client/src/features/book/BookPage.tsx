@@ -20,6 +20,7 @@ import { openReview } from "../books/ReviewDialog";
 import { ReasonChips, challengeHref } from "../challenges/chips";
 import { JournalNote } from "../journal/JournalNote";
 import { ChaptersCard } from "./ChaptersCard";
+import { RichText } from "../../components/RichText";
 
 // Runs a change and reports how it went in a toast.
 async function run(action: () => Promise<unknown>, message?: string) {
@@ -93,7 +94,7 @@ function Hero({ book }: { book: Book }) {
                     ? <div className="badge-row trope-row" aria-label="Tropes">{book.tropes.map((t) => <span key={t} className="badge trope">{t}</span>)}</div>
                     : null}
                 {book.summary
-                    ? <p className={`summary-text${long && !expanded ? " clamped" : ""}`}>{book.summary}</p>
+                    ? <p className={`summary-text${long && !expanded ? " clamped" : ""}`}><RichText runs={book.summaryRich} text={book.summary} /></p>
                     : <p className="summary-text muted">No summary yet. <button className="link-btn" type="button" onClick={() => openEditBook(book)}>Add one</button></p>}
                 {long
                     ? <button className="link-btn" type="button" style={{ marginTop: "6px" }} onClick={() => setExpanded((e) => !e)}>{expanded ? "Show less" : "Read more"}</button>

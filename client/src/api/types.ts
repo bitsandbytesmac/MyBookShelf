@@ -1,5 +1,9 @@
 // Shapes of the data the app works with. Server rows are mapped to these in mappers.ts.
 
+// Formatted text (journal notes, summaries): runs of text with optional bold, italic, underline and
+// a highlight colour (#rrggbb). Stored as data, never HTML; shown by components/RichText.
+export type RichRun = { text: string; b?: true; i?: true; u?: true; hl?: string };
+
 export type BookStatus = "To Be Read" | "Reading" | "Read" | "Paused" | "DNF";
 
 export type Book = {
@@ -7,6 +11,7 @@ export type Book = {
     title: string;
     author: string;
     summary: string;
+    summaryRich: RichRun[] | null;   // the summary with formatting (null: plain text)
     coverUrl: string | null;
     series: string;
     seriesNumber: number | null;
@@ -47,7 +52,7 @@ export type Book = {
 export type NewBook = Partial<Omit<Book, "id">> & { title: string; author: string };
 
 // A "Log your reading" entry saved with a book update.
-export type Session = { date?: string | null; note?: string | null; chapter?: number | null };
+export type Session = { date?: string | null; note?: string | null; noteRich?: RichRun[] | null; chapter?: number | null };
 
 // GET /api/activities (latest 30, snake_case straight from the table).
 export type Activity = {
@@ -59,6 +64,7 @@ export type Activity = {
     pages_read: number;
     session_date: string;
     note: string | null;
+    note_rich?: RichRun[] | null;
     chapter?: number | null;
     created_at: string;
 };
@@ -90,6 +96,7 @@ export type RecapEntry = {
     pagesRead: number;
     sessionDate: string;
     note: string;
+    noteRich: RichRun[] | null;
     chapter: number | null;
     createdAt: string;
 };

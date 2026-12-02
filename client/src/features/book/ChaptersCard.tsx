@@ -34,7 +34,7 @@ export function ChaptersCard({ book }: { book: Book }) {
 
     // Apply an edit or delete at once (the refetch that follows confirms it).
     const applyChange = (entryId: Activity["id"]) => (change: NoteChange) => setNotes((list) => (list || []).flatMap((a) =>
-        a.id !== entryId ? [a] : "deleted" in change ? [] : [{ ...a, note: change.note }]));
+        a.id !== entryId ? [a] : "deleted" in change ? [] : [{ ...a, note: change.note, note_rich: change.noteRich }]));
 
     if (!book.chapterCount) return null;
     const chapters = Array.from({ length: book.chapterCount }, (_, i) => i + 1);

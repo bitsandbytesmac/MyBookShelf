@@ -13,6 +13,7 @@ import { fmt } from "../../components/format";
 import { today } from "../../domain/dates";
 import { streakRun } from "../../domain/goals";
 import { useStore } from "../../store/useStore";
+import { RichText } from "../../components/RichText";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
@@ -292,7 +293,7 @@ function EntryRow({ entry: e, exists }: { entry: RecapEntry; exists: boolean }) 
                 {exists ? <a href={`#/book/${e.bookId}`} className="recap-title">{e.title}</a> : <span className="recap-title">{e.title}</span>}
                 {e.author ? <span className="recap-author">{e.author}</span> : null}
                 <span className="recap-progress">{progress}</span>
-                {e.note ? <p className="recap-note">{e.note}</p> : null}
+                {e.note ? <p className="recap-note"><RichText runs={e.noteRich} text={e.note} /></p> : null}
                 {when ? <span className="recap-when">{when}</span> : null}
             </div>
         </li>

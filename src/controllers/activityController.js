@@ -1,5 +1,6 @@
 import pool from "../config/db.js";
 import { isCalendarDate, readerToday } from "../utils/dates.js";
+import { parseRichText } from "../utils/richText.js";
 
 // GET - the user's latest reading sessions (journal entries), newest day first
 export async function getReadingActivities(req, res) {
@@ -14,6 +15,7 @@ export async function getReadingActivities(req, res) {
                 pages_read,
                 session_date,
                 note,
+                note_rich,
                 chapter,
                 created_at
              FROM reading_activities
@@ -162,7 +164,7 @@ export async function getDayRecap(req, res) {
     try {
         const result = await pool.query(
             `SELECT a.id, a.book_id, a.book_title, a.previous_page, a.current_page, a.pages_read,
-                    a.session_date, a.note, a.chapter, a.created_at,
+                    a.session_date, a.note, a.note_rich, a.chapter, a.created_at,
                     b.title AS title, b.author, b.cover_url, b.total_pages
              FROM reading_activities a
              LEFT JOIN books b ON b.id = a.book_id AND b.user_id = a.user_id
@@ -185,6 +187,7 @@ export async function getDayRecap(req, res) {
             sessionDate: r.session_date,
             chapter: r.chapter ?? null,
             note: r.note || "",
+            noteRich: r.note_rich || null,
             createdAt: r.created_at
         }));
 
@@ -207,14 +210,17 @@ const ENTRY_ID = /^\d{1,18}$/;
 // PUT /api/activities/:id/note  { note } - change the note of one of the reader's own journal entries.
 export async function updateEntryNote(req, res) {
     if (!ENTRY_ID.test(req.params.id)) return res.status(400).json({ message: "That journal entry doesn't exist.", status: "error" });
-    const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
+    // A formatted note comes as runs (noteRich); its plain text is the note.
+    const rich = parseRichText(req.body?.noteRich, { maxLength: NOTE_MAX, label: "The note", allowItalic: false });
+    if (rich.error) return res.status(400).json({ message: rich.error, status: "error" });
+    const note = rich.plain !== null ? rich.plain : typeof req.body?.note === "string" ? req.body.note.trim() : "";
     if (!note) return res.status(400).json({ message: "Write a note, or delete it instead.", status: "error" });
     if (note.length > NOTE_MAX) return res.status(400).json({ message: `The note is too long (max ${NOTE_MAX} characters).`, status: "error" });
 
     try {
         const result = await pool.query(
-            "UPDATE reading_activities SET note = $1 WHERE id = $2 AND user_id = $3 RETURNING id, note",
-            [note, req.params.id, req.user.id]
+            "UPDATE reading_activities SET note = $1, note_rich = $4 WHERE id = $2 AND user_id = $3 RETURNING id, note",
+            [note, req.params.id, req.user.id, rich.runs ? JSON.stringify(rich.runs) : null]
         );
         if (!result.rows.length) return res.status(404).json({ message: "That journal entry doesn't exist.", status: "error" });
         res.json({ message: "Note updated.", status: "success", data: { id: String(result.rows[0].id), note: result.rows[0].note } });
@@ -241,7 +247,7 @@ export async function deleteEntryNote(req, res) {
             return res.status(404).json({ message: "That journal entry doesn't exist.", status: "error" });
         }
         const keepsPages = Number(entry.rows[0].pages_read) > 0;
-        if (keepsPages) await client.query("UPDATE reading_activities SET note = NULL WHERE id = $1 AND user_id = $2", [req.params.id, req.user.id]);
+        if (keepsPages) await client.query("UPDATE reading_activities SET note = NULL, note_rich = NULL WHERE id = $1 AND user_id = $2", [req.params.id, req.user.id]);
         else await client.query("DELETE FROM reading_activities WHERE id = $1 AND user_id = $2", [req.params.id, req.user.id]);
         await client.query("COMMIT");
         res.json({ message: "Note deleted.", status: "success", data: { id: String(req.params.id), entryDeleted: !keepsPages } });
@@ -260,7 +266,7 @@ export async function getChapterNotes(req, res) {
     if (!ENTRY_ID.test(req.params.bookId)) return res.status(400).json({ message: "That book doesn't exist.", status: "error" });
     try {
         const result = await pool.query(
-            `SELECT id, book_id, book_title, previous_page, current_page, pages_read, session_date, note, chapter, created_at
+            `SELECT id, book_id, book_title, previous_page, current_page, pages_read, session_date, note, note_rich, chapter, created_at
              FROM reading_activities
              WHERE user_id = $1 AND book_id = $2 AND chapter IS NOT NULL AND note IS NOT NULL
              ORDER BY chapter ASC, session_date DESC, created_at DESC`,

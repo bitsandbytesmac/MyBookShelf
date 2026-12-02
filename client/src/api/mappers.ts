@@ -1,4 +1,4 @@
-import type { Book, BookStatus } from "./types";
+import type { Book, BookStatus, RichRun } from "./types";
 
 // Database row (snake_case) <-> UI book (camelCase). Same rules as public/js/api.js.
 // When a book field is added: update the server's parseBook + COLUMNS and both functions here.
@@ -16,6 +16,7 @@ export function normalizeBook(row: BookRow): Book {
         title: row.title,
         author: row.author,
         summary: (row.summary as string) || "",
+        summaryRich: Array.isArray(row.summary_rich) && row.summary_rich.length ? (row.summary_rich as RichRun[]) : null,
         coverUrl: (row.cover_url as string) || null,
         series: (row.series as string) || "",
         seriesNumber: numOrNull(row.series_number),
@@ -62,6 +63,7 @@ export function toPayload(book: Partial<Book>): BookPayload {
         title: book.title,
         author: book.author,
         summary: book.summary || null,
+        summaryRich: book.summaryRich?.length ? book.summaryRich : null,
         coverUrl: book.coverUrl || null,
         series: book.series || null,
         seriesNumber: book.series ? book.seriesNumber ?? null : null,

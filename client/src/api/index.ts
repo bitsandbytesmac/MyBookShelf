@@ -3,7 +3,7 @@ import { request } from "./client";
 import { normalizeBook, toPayload, type BookRow } from "./mappers";
 import { today as localDate } from "../domain/dates";
 import type {
-    Activity, Book, Challenge, CustomGoal, Goals, GoogleVolume, HiddenTags, RecapDay, RecapMonth, Session, Statistics, Theme, User
+    Activity, Book, Challenge, CustomGoal, Goals, GoogleVolume, HiddenTags, RecapDay, RecapMonth, RichRun, Session, Statistics, Theme, User
 } from "./types";
 
 export { ApiError, logout } from "./client";
@@ -35,7 +35,7 @@ export const api = {
         const body = {
             ...toPayload(book),
             localDate: localDate(),
-            ...(session ? { sessionDate: session.date || null, sessionNote: session.note || null, sessionChapter: session.chapter || null } : {})
+            ...(session ? { sessionDate: session.date || null, sessionNote: session.note || null, sessionNoteRich: session.noteRich?.length ? session.noteRich : null, sessionChapter: session.chapter || null } : {})
         };
         return normalizeBook((await request<BookRow>(`/api/books/${id(bookId)}`, { method: "PUT", body })).data);
     },
@@ -58,8 +58,8 @@ export const api = {
         return (await request<Activity[]>(`/api/activities/book/${id(bookId)}/chapters`)).data;
     },
     // A journal entry's note: change it, or delete it (a note-only entry is removed; one with pages keeps them).
-    updateEntryNote: (entryId: string, note: string) =>
-        request(`/api/activities/${id(entryId)}/note`, { method: "PUT", body: { note } }),
+    updateEntryNote: (entryId: string, note: string, noteRich: RichRun[] | null = null) =>
+        request(`/api/activities/${id(entryId)}/note`, { method: "PUT", body: { note, noteRich: noteRich?.length ? noteRich : null } }),
     async deleteEntryNote(entryId: string): Promise<{ entryDeleted: boolean }> {
         return (await request<{ entryDeleted: boolean }>(`/api/activities/${id(entryId)}/note`, { method: "DELETE" })).data;
     },
@@ -101,6 +101,13 @@ export const api = {
     },
     deleteChallenge: (challengeId: string) => request(`/api/challenges/${id(challengeId)}`, { method: "DELETE" }),
 
+    // The reader's row of highlight colours (most recently used first); null = the presets.
+    async getHighlightColours(): Promise<string[] | null> {
+        return (await request<string[] | null>("/api/highlight-colours")).data;
+    },
+    async updateHighlightColours(colours: string[]): Promise<string[] | null> {
+        return (await request<string[] | null>("/api/highlight-colours", { method: "PUT", body: { colours } })).data;
+    },
     async getHiddenTags(): Promise<HiddenTags> {
         return (await request<HiddenTags>("/api/tags/hidden")).data;
     },

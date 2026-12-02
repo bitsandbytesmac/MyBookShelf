@@ -1,9 +1,10 @@
 // "Edit details": every field of a book, its cover and its tag lists.
 import { useMemo, useRef, useState } from "react";
-import type { Book } from "../../api/types";
+import type { Book, RichRun } from "../../api/types";
 import { ProgressBar } from "../../components/BookBits";
 import { CheckCard } from "../../components/inputs";
 import { Modal, openDialog } from "../../components/Modal";
+import { RichTextEditor } from "../../components/RichText";
 import { toast } from "../../components/Toast";
 import { AGE_DEMOS, FORMATS, OWNERSHIP, STATUSES, type TagKind } from "../../domain/constants";
 import { percent, tagOptions } from "../../domain/readingRules";
@@ -44,9 +45,11 @@ export function checkGoodreadsUrl(text: string): { value: string } | { error: st
     return { value: url.href };
 }
 
+const SUMMARY_MAX = 10000;
+
 function EditBookDialog({ book, onClose }: { book: Book; onClose: () => void }) {
     const [f, setF] = useState({
-        title: book.title, author: book.author, summary: book.summary, setting: book.setting,
+        title: book.title, author: book.author, setting: book.setting,
         status: book.status as string, format: book.format, ownership: book.ownership,
         isPhysical: book.isPhysical, isReread: book.isReread, goodreadsUrl: book.goodreadsUrl,
         total: book.totalPages ? String(book.totalPages) : "", current: book.currentPage ? String(book.currentPage) : "",
@@ -55,6 +58,9 @@ function EditBookDialog({ book, onClose }: { book: Book; onClose: () => void }) 
     });
     const set = <K extends keyof typeof f>(key: K) => (value: (typeof f)[K]) => setF((prev) => ({ ...prev, [key]: value }));
     const [ageDemos, setAgeDemos] = useState(book.ageDemos);
+    // The summary with its formatting (bold, italic, underline, highlights).
+    const [summary, setSummary] = useState<{ plain: string; runs: RichRun[] | null }>({ plain: book.summary, runs: book.summaryRich });
+    const summaryRef = useRef<HTMLDivElement | null>(null);
     const [series, setSeries] = useState(() => seriesValueOf(book));
     const [tags, setTags] = useState<Record<TagKind, string[]>>({
         genres: book.genres, subgenres: book.subgenres, tropes: book.tropes, contentWarnings: book.contentWarnings
@@ -109,13 +115,15 @@ function EditBookDialog({ book, onClose }: { book: Book; onClose: () => void }) 
                 if (chapterCount !== null && (!Number.isInteger(chapterCount) || chapterCount < 1 || chapterCount > 999)) {
                     return setError("Chapters must be a whole number from 1 to 999."), false;
                 }
+                if (summary.plain.trim().length > SUMMARY_MAX) return setError(`The summary is too long (max ${SUMMARY_MAX} characters).`), false;
                 const goodreads = checkGoodreadsUrl(f.goodreadsUrl);
                 if ("error" in goodreads) return setError(goodreads.error), false;
 
                 await updateBook(book.id, {
                     title, author,
                     series: s.series, seriesNumber: s.seriesNumber, seriesTotal: s.seriesTotal,
-                    summary: f.summary.trim(),
+                    summary: summary.plain.trim(),
+                    summaryRich: summary.plain.trim() ? summary.runs : null,
                     setting: f.setting.trim(),
                     status: f.status as Book["status"],
                     format: f.format,
@@ -137,8 +145,9 @@ function EditBookDialog({ book, onClose }: { book: Book; onClose: () => void }) 
                 <TextField id="eAuthor" label="Author" value={f.author} onChange={set("author")} />
                 <SeriesFields book={book} prefix="e" value={series} onChange={setSeries} />
                 <div className="field">
-                    <label htmlFor="eSummary">Summary</label>
-                    <textarea className="textarea" id="eSummary" rows={5} value={f.summary} onChange={(e) => set("summary")(e.target.value)} />
+                    <label id="eSummaryLabel" onClick={() => summaryRef.current?.focus()}>Summary</label>
+                    <RichTextEditor id="eSummary" labelledBy="eSummaryLabel" editorRef={summaryRef} className="rte-summary"
+                        runs={book.summaryRich} text={book.summary} onChange={setSummary} />
                 </div>
                 <div className="field">
                     <label htmlFor="eSetting">Setting</label>
